@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Profile</title>
+<script src="https://cdn.jsdelivr.net/npm/pocketbase@0.21.5/dist/pocketbase.umd.js"></script>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  background: #f1f5f9;
+  color: #0f172a;
+  min-height: 100vh;
+}
+
+.screen { display: none; min-height: 100vh; }
+.screen.active { display: flex; }
+
+/* ── centered screens ── */
+#screen-setup, #screen-auth, #screen-view {
+  align-items: center; justify-content: center; padding: 1.5rem;
+}
+
+.card {
+  background: #fff; border: 1px solid #e2e8f0; border-radius: 16px;
+  padding: 2rem; width: 100%; max-width: 420px;
+  box-shadow: 0 4px 24px rgba(0,0,0,.06);
+}
+
+.logo { display: flex; align-items: center; gap: 10px; margin-bottom: 1.75rem; }
+.logo-icon {
+  width: 40px; height: 40px; background: #0ea5e9; border-radius: 10px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 1.3rem;
+}
+.logo h1 { font-size: 1.15rem; font-weight: 700; }
+.logo p  { font-size: 0.75rem; color: #64748b; margin-top: 1px; }
+
+.field { margin-bottom: 1rem; }
+.field label { display: block; font-size: 0.8rem; font-weight: 600; color: #475569; margin-bottom: 5px; }
+.field input {
+  width: 100%; padding: 10px 12px; border: 1.5px solid #e2e8f0;
+  border-radius: 8px; font-size: 0.9rem; outline: none; transition: border-color .15s;
+}
+.field input:focus { border-color: #0ea5e9; }
+
+.btn {
+  width: 100%; padding: 10px; background: #0ea5e9; color: #fff; border: none;
+  border-radius: 8px; font-size: 0.9rem; font-weight: 600;
+  cursor: pointer; transition: background .15s; margin-top: 0.25rem;
+}
+.btn:hover { background: #0284c7; }
+.btn:disabled { background: #7dd3fc; cursor: not-allowed; }
+.btn.ghost { background: #f1f5f9; color: #475569; margin-top: 0.5rem; }
+.btn.ghost:hover { background: #e2e8f0; }
+.btn.danger { background: #ef4444; margin-top: 0.5rem; }
+.btn.danger:hover { background: #dc2626; }
+
+.toggle-link { text-align: center; margin-top: 1.25rem; font-size: 0.82rem; color: #64748b; }
+.toggle-link a { color: #0ea5e9; cursor: pointer; font-weight: 600; text-decoration: none; }
+.toggle-link a:hover { text-decoration: underline; }
+
+.err {
+  background: #fef2f2; border: 1px solid #fecaca; color: #dc2626;
+  border-radius: 8px; padding: 10px 12px; font-size: 0.82rem;
+  margin-bottom: 1rem; display: none;
+}
+.err.show { display: block; }
+.divider { height: 1px; background: #f1f5f9; margin: 1.25rem 0; }
+
+/* ── app screen ── */
+#screen-app { flex-direction: column; }
+
+header {
+  background: #fff; border-bottom: 1px solid #e2e8f0;
+  padding: 0 1.5rem; height: 56px;
+  display: flex; align-items: center; gap: 12px;
+  position: sticky; top: 0; z-index: 10;
+}
+.header-icon { font-size: 1.3rem; }
+header h1 { font-size: 1rem; font-weight: 700; flex: 1; }
+.hdr-btn {
+  background: none; border: 1px solid #e2e8f0; border-radius: 6px;
+  padding: 5px 12px; font-size: 0.78rem; color: #64748b;
+  cursor: pointer; transition: all .15s;
+}
+.hdr-btn:hover { border-color: #0ea5e9; color: #0ea5e9; }
+.hdr-btn.red:hover { border-color: #ef4444; color: #ef4444; }
+
+.app-body {
+  flex: 1; max-width: 680px; width: 100%;
+  margin: 0 auto; padding: 2rem 1rem 4rem;
+  display: flex; flex-direction: column; gap: 1.5rem;
+}
+
+/* ── profile card (preview + public view) ── */
+.profile-card {
+  background: #fff; border: 1px solid #e2e8f0; border-radius: 16px;
+  overflow: hidden; box-shadow: 0 2px 12px rgba(0,0,0,.05);
+}
+.profile-card-banner {
+  height: 90px;
+  background: linear-gradient(135deg, #0ea5e9, #6366f1);
+}
+.profile-card-body {
+  padding: 0 1.5rem 1.5rem;
+  display: flex; flex-direction: column; align-items: flex-start;
+}
+.avatar-wrap {
+  margin-top: -44px; margin-bottom: 12px;
+  position: relative; display: inline-block;
+}
+.avatar {
+  width: 88px; height: 88px; border-radius: 50%;
+  border: 4px solid #fff; object-fit: cover;
+  background: #e0f2fe; display: flex; align-items: center;
+  justify-content: center; font-size: 2.2rem; overflow: hidden;
+}
+.avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+.avatar-upload-btn {
+  position: absolute; bottom: 2px; right: 2px;
+  width: 26px; height: 26px; border-radius: 50%;
+  background: #0ea5e9; border: 2px solid #fff;
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer; font-size: 0.7rem; color: #fff;
+  transition: background .15s;
+}
+.avatar-upload-btn:hover { background: #0284c7; }
+.avatar-upload-btn input { display: none; }
+
+.profile-name { font-size: 1.25rem; font-weight: 700; line-height: 1.2; }
+.profile-username { font-size: 0.85rem; color: #64748b; margin-top: 2px; }
+.profile-email { font-size: 0.82rem; color: #94a3b8; margin-top: 4px; }
+.profile-since { font-size: 0.75rem; color: #cbd5e1; margin-top: 10px; }
+
+.profile-badges { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+.badge {
+  font-size: 0.7rem; font-weight: 600; padding: 3px 10px;
+  border-radius: 100px; border: 1px solid;
+}
+.badge.verified { background: #f0fdf4; border-color: #bbf7d0; color: #15803d; }
+.badge.unverified { background: #fefce8; border-color: #fde68a; color: #92400e; }
+
+/* ── share row ── */
+.share-row {
+  display: flex; gap: 8px; align-items: center;
+  background: #f8fafc; border: 1px solid #e2e8f0;
+  border-radius: 8px; padding: 8px 12px;
+  font-size: 0.8rem; color: #64748b;
+}
+.share-url { flex: 1; font-family: monospace; font-size: 0.78rem; color: #475569; word-break: break-all; }
+.copy-btn {
+  background: none; border: 1px solid #e2e8f0; border-radius: 6px;
+  padding: 4px 10px; font-size: 0.75rem; color: #64748b;
+  cursor: pointer; white-space: nowrap; transition: all .15s;
+}
+.copy-btn:hover { border-color: #0ea5e9; color: #0ea5e9; }
+
+/* ── edit form ── */
+.edit-card {
+  background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 1.5rem;
+}
+.edit-card h2 { font-size: 0.85rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #94a3b8; margin-bottom: 1.25rem; }
+.edit-row { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+@media (max-width: 500px) { .edit-row { grid-template-columns: 1fr; } }
+
+.save-row { display: flex; gap: 8px; margin-top: 1rem; }
+.save-row .btn { margin-top: 0; }
+
+.success-msg {
+  background: #f0fdf4; border: 1px solid #bbf7d0; color: #15803d;
+  border-radius: 8px; padding: 10px 12px; font-size: 0.82rem;
+  display: none; margin-top: 0.75rem;
+}
+.success-msg.show { display: block; }
+
+/* ── public view card ── */
+.view-card { max-width: 420px; }
+.view-card .profile-card { box-shadow: 0 8px 40px rgba(0,0,0,.1); }
+.view-back { margin-top: 1rem; text-align: center; font-size: 0.82rem; color: #94a3b8; }
+.view-back a { color: #0ea5e9; cursor: pointer; }
+
+/* ── misc ── */
+.spinner {
+  display: inline-block; width: 14px; height: 14px;
+  border: 2px solid rgba(255,255,255,.4); border-top-color: #fff;
+  border-radius: 50%; animation: spin .6s linear infinite; vertical-align: middle;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+
+<!-- SETUP -->
+<div id="screen-setup" class="screen">
+  <div class="card">
+    <div class="logo"><div class="logo-icon">🪪</div><div><h1>Profile</h1><p>Powered by PocketBase</p></div></div>
+    <div class="field">
+      <label>PocketBase URL</label>
+      <input id="setup-url" type="url" placeholder="https://your-backend.cmtestcloud123.biz" />
+    </div>
+    <div id="setup-err" class="err"></div>
+    <button class="btn" onclick="saveSetup()">Connect</button>
+  </div>
+</div>
+
+<!-- AUTH -->
+<div id="screen-auth" class="screen">
+  <div class="card">
+    <div class="logo"><div class="logo-icon">🪪</div><div><h1>Profile</h1><p id="auth-host" style="font-size:0.72rem;color:#94a3b8"></p></div></div>
+    <div id="auth-err" class="err"></div>
+
+    <div id="form-login">
+      <div class="field"><label>Email</label><input id="login-email" type="email" placeholder="you@example.com" /></div>
+      <div class="field"><label>Password</label><input id="login-pass" type="password" placeholder="••••••••" /></div>
+      <button class="btn" id="login-btn" onclick="doLogin()">Sign in</button>
+      <div class="toggle-link">No account? <a onclick="showReg()">Create one</a></div>
+    </div>
+
+    <div id="form-reg" style="display:none">
+      <div class="field"><label>Email</label><input id="reg-email" type="email" placeholder="you@example.com" /></div>
+      <div class="field"><label>Password</label><input id="reg-pass" type="password" placeholder="min 8 characters" /></div>
+      <div class="field"><label>Confirm password</label><input id="reg-confirm" type="password" /></div>
+      <button class="btn" id="reg-btn" onclick="doRegister()">Create account</button>
+      <div class="toggle-link">Have an account? <a onclick="showLogin()">Sign in</a></div>
+    </div>
+
+    <div class="divider"></div>
+    <button class="btn ghost" onclick="resetSetup()">← Change backend URL</button>
+  </div>
+</div>
+
+<!-- APP -->
+<div id="screen-app" class="screen">
+  <header>
+    <span class="header-icon">🪪</span>
+    <h1>My Profile</h1>
+    <button class="hdr-btn" onclick="copyShareLink()">Share profile</button>
+    <button class="hdr-btn red" onclick="doLogout()">Sign out</button>
+  </header>
+
+  <div class="app-body">
+
+    <!-- live preview card -->
+    <div class="profile-card">
+      <div class="profile-card-banner"></div>
+      <div class="profile-card-body">
+        <div class="avatar-wrap">
+          <div class="avatar" id="avatar-preview">👤</div>
+          <label class="avatar-upload-btn" title="Change photo">
+            📷 <input type="file" accept="image/*" id="avatar-input" onchange="uploadAvatar(this)" />
+          </label>
+        </div>
+        <div class="profile-name"  id="card-name">Your Name</div>
+        <div class="profile-username" id="card-username">@username</div>
+        <div class="profile-email"    id="card-email"></div>
+        <div class="profile-since"    id="card-since"></div>
+        <div class="profile-badges"   id="card-badges"></div>
+      </div>
+    </div>
+
+    <!-- share link -->
+    <div class="share-row">
+      <span>🔗</span>
+      <span class="share-url" id="share-url"></span>
+      <button class="copy-btn" onclick="copyShareLink()">Copy</button>
+    </div>
+
+    <!-- edit form -->
+    <div class="edit-card">
+      <h2>Edit profile</h2>
+      <div id="edit-err" class="err"></div>
+      <div class="edit-row">
+        <div class="field" style="margin:0">
+          <label>Display name</label>
+          <input id="edit-name" type="text" placeholder="Jane Doe" maxlength="100" oninput="syncCard()" />
+        </div>
+        <div class="field" style="margin:0">
+          <label>Username</label>
+          <input id="edit-username" type="text" placeholder="janedoe" maxlength="100" oninput="syncCard()" />
+        </div>
+      </div>
+      <div class="save-row">
+        <button class="btn" style="flex:1" id="save-btn" onclick="saveProfile()">Save changes</button>
+      </div>
+      <div id="save-ok" class="success-msg">✓ Profile updated!</div>
+    </div>
+
+    <!-- change password -->
+    <div class="edit-card">
+      <h2>Change password</h2>
+      <div id="pw-err" class="err"></div>
+      <div class="edit-row">
+        <div class="field" style="margin:0">
+          <label>Old password</label>
+          <input id="pw-old" type="password" />
+        </div>
+        <div class="field" style="margin:0">
+          <label>New password</label>
+          <input id="pw-new" type="password" placeholder="min 8 characters" />
+        </div>
+      </div>
+      <div class="save-row">
+        <button class="btn" style="flex:1" id="pw-btn" onclick="changePassword()">Update password</button>
+      </div>
+      <div id="pw-ok" class="success-msg">✓ Password updated! Please sign in again.</div>
+    </div>
+
+  </div>
+</div>
+
+<!-- PUBLIC VIEW -->
+<div id="screen-view" class="screen">
+  <div class="view-card">
+    <div class="profile-card" id="view-card">
+      <div class="profile-card-banner"></div>
+      <div class="profile-card-body">
+        <div class="avatar-wrap">
+          <div class="avatar" id="view-avatar">👤</div>
+        </div>
+        <div class="profile-name"     id="view-name">Loading…</div>
+        <div class="profile-username" id="view-username"></div>
+        <div class="profile-email"    id="view-email"></div>
+        <div class="profile-since"    id="view-since"></div>
+        <div class="profile-badges"   id="view-badges"></div>
+      </div>
+    </div>
+    <div class="view-back">
+      <a onclick="window.location.href = window.location.pathname">← Go to your profile</a>
+    </div>
+  </div>
+</div>
+
+<script>
+let pb = null;
+const LS_URL = 'pb_profile_url';
+
+// ── boot ──────────────────────────────────────────────────────────────────────
+window.addEventListener('DOMContentLoaded', async () => {
+  // Public view mode: ?view=<userId>
+  const params = new URLSearchParams(location.search);
+  const viewId = params.get('view');
+  if (viewId) { await loadPublicView(viewId); return; }
+
+  const url = localStorage.getItem(LS_URL);
+  if (url) {
+    initPb(url);
+    if (pb.authStore.isValid) { showApp(); return; }
+    showAuth();
+  } else {
+    show('screen-setup');
+  }
+});
+
+function initPb(url) { pb = new PocketBase(url.replace(/\/+$/, '')); pb.autoCancellation(false); }
+
+function show(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+
+// ── setup ─────────────────────────────────────────────────────────────────────
+async function saveSetup() {
+  const url = document.getElementById('setup-url').value.trim();
+  const errEl = document.getElementById('setup-err');
+  errEl.classList.remove('show');
+  if (!url) { errEl.textContent = 'Please enter the PocketBase URL.'; errEl.classList.add('show'); return; }
+  try {
+    const r = await fetch(`${url.replace(/\/+$/, '')}/api/health`);
+    if (!r.ok) throw new Error();
+  } catch {
+    errEl.textContent = 'Could not reach that URL.';
+    errEl.classList.add('show'); return;
+  }
+  localStorage.setItem(LS_URL, url);
+  initPb(url); showAuth();
+}
+
+function resetSetup() { localStorage.removeItem(LS_URL); pb = null; show('screen-setup'); }
+
+// ── auth ──────────────────────────────────────────────────────────────────────
+function showAuth() {
+  document.getElementById('auth-host').textContent = new URL(pb.baseUrl).hostname;
+  showLogin(); show('screen-auth');
+}
+function showLogin() {
+  document.getElementById('form-login').style.display = '';
+  document.getElementById('form-reg').style.display = 'none';
+  document.getElementById('auth-err').classList.remove('show');
+}
+function showReg() {
+  document.getElementById('form-login').style.display = 'none';
+  document.getElementById('form-reg').style.display = '';
+  document.getElementById('auth-err').classList.remove('show');
+}
+
+async function doLogin() {
+  const email = document.getElementById('login-email').value.trim();
+  const pass  = document.getElementById('login-pass').value;
+  const btn   = document.getElementById('login-btn');
+  const errEl = document.getElementById('auth-err');
+  errEl.classList.remove('show');
+  btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Signing in…';
+  try { await pb.collection('users').authWithPassword(email, pass); showApp(); }
+  catch (e) { errEl.textContent = friendlyErr(e); errEl.classList.add('show'); }
+  finally { btn.disabled = false; btn.textContent = 'Sign in'; }
+}
+
+async function doRegister() {
+  const email   = document.getElementById('reg-email').value.trim();
+  const pass    = document.getElementById('reg-pass').value;
+  const confirm = document.getElementById('reg-confirm').value;
+  const btn     = document.getElementById('reg-btn');
+  const errEl   = document.getElementById('auth-err');
+  errEl.classList.remove('show');
+  if (pass !== confirm) { errEl.textContent = 'Passwords do not match.'; errEl.classList.add('show'); return; }
+  btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Creating…';
+  try {
+    await pb.collection('users').create({ email, password: pass, passwordConfirm: confirm });
+    await pb.collection('users').authWithPassword(email, pass);
+    showApp();
+  }
+  catch (e) { errEl.textContent = friendlyErr(e); errEl.classList.add('show'); }
+  finally { btn.disabled = false; btn.textContent = 'Create account'; }
+}
+
+function doLogout() { pb.authStore.clear(); showAuth(); }
+
+// ── app ───────────────────────────────────────────────────────────────────────
+function showApp() {
+  const user = pb.authStore.model;
+  populateCard(user);
+  document.getElementById('edit-name').value     = user.name || '';
+  document.getElementById('edit-username').value = user.username || '';
+  const shareUrl = `${location.origin}${location.pathname}?view=${user.id}`;
+  document.getElementById('share-url').textContent = shareUrl;
+  show('screen-app');
+}
+
+function populateCard(user) {
+  document.getElementById('card-name').textContent     = user.name || user.email?.split('@')[0] || 'No name set';
+  document.getElementById('card-username').textContent = user.username ? `@${user.username}` : '';
+  document.getElementById('card-email').textContent    = user.emailVisibility ? user.email : '';
+  document.getElementById('card-since').textContent    = `Member since ${fmtDate(user.created)}`;
+  document.getElementById('card-badges').innerHTML     = badgesHtml(user);
+
+  const avatarEl = document.getElementById('avatar-preview');
+  if (user.avatar) {
+    const url = pb.files.getUrl(user, user.avatar, { thumb: '200x200' });
+    avatarEl.innerHTML = `<img src="${url}" alt="avatar" />`;
+  } else {
+    avatarEl.innerHTML = '👤';
+  }
+}
+
+function syncCard() {
+  const name     = document.getElementById('edit-name').value.trim();
+  const username = document.getElementById('edit-username').value.trim();
+  document.getElementById('card-name').textContent     = name || pb.authStore.model?.email?.split('@')[0] || '—';
+  document.getElementById('card-username').textContent = username ? `@${username}` : '';
+}
+
+async function uploadAvatar(input) {
+  if (!input.files.length) return;
+  const file = input.files[0];
+  const btn  = document.querySelector('.avatar-upload-btn');
+  btn.textContent = '⏳';
+  try {
+    const fd = new FormData();
+    fd.append('avatar', file);
+    const updated = await pb.collection('users').update(pb.authStore.model.id, fd);
+    pb.authStore.save(pb.authStore.token, updated);
+    const url = pb.files.getUrl(updated, updated.avatar, { thumb: '200x200' });
+    document.getElementById('avatar-preview').innerHTML = `<img src="${url}" alt="avatar" />`;
+  } catch (e) {
+    alert(friendlyErr(e));
+  } finally {
+    btn.innerHTML = '📷 <input type="file" accept="image/*" id="avatar-input" onchange="uploadAvatar(this)" />';
+  }
+}
+
+async function saveProfile() {
+  const name     = document.getElementById('edit-name').value.trim();
+  const username = document.getElementById('edit-username').value.trim();
+  const btn      = document.getElementById('save-btn');
+  const errEl    = document.getElementById('edit-err');
+  const okEl     = document.getElementById('save-ok');
+  errEl.classList.remove('show'); okEl.classList.remove('show');
+  btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Saving…';
+  try {
+    const updated = await pb.collection('users').update(pb.authStore.model.id, { name, username });
+    pb.authStore.save(pb.authStore.token, updated);
+    populateCard(updated);
+    okEl.classList.add('show');
+    setTimeout(() => okEl.classList.remove('show'), 3000);
+  } catch (e) {
+    errEl.textContent = friendlyErr(e);
+    errEl.classList.add('show');
+  } finally {
+    btn.disabled = false; btn.textContent = 'Save changes';
+  }
+}
+
+async function changePassword() {
+  const oldPass = document.getElementById('pw-old').value;
+  const newPass = document.getElementById('pw-new').value;
+  const btn     = document.getElementById('pw-btn');
+  const errEl   = document.getElementById('pw-err');
+  const okEl    = document.getElementById('pw-ok');
+  errEl.classList.remove('show'); okEl.classList.remove('show');
+  if (newPass.length < 8) { errEl.textContent = 'New password must be at least 8 characters.'; errEl.classList.add('show'); return; }
+  btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Updating…';
+  try {
+    await pb.collection('users').update(pb.authStore.model.id, {
+      oldPassword: oldPass, password: newPass, passwordConfirm: newPass,
+    });
+    okEl.classList.add('show');
+    setTimeout(() => { pb.authStore.clear(); showAuth(); }, 2000);
+  } catch (e) {
+    errEl.textContent = friendlyErr(e);
+    errEl.classList.add('show');
+  } finally {
+    btn.disabled = false; btn.textContent = 'Update password';
+  }
+}
+
+function copyShareLink() {
+  const url = `${location.origin}${location.pathname}?view=${pb.authStore.model?.id}`;
+  navigator.clipboard.writeText(url).then(() => {
+    const btn = document.querySelector('.hdr-btn');
+    btn.textContent = '✓ Copied!';
+    setTimeout(() => btn.textContent = 'Share profile', 2000);
+  }).catch(() => alert(url));
+}
+
+// ── public view ───────────────────────────────────────────────────────────────
+async function loadPublicView(userId) {
+  show('screen-view');
+  const url = localStorage.getItem(LS_URL);
+  if (!url) { document.getElementById('view-name').textContent = 'No backend configured.'; return; }
+  initPb(url);
+  try {
+    const user = await pb.collection('users').getOne(userId);
+    document.getElementById('view-name').textContent     = user.name || user.username || 'Anonymous';
+    document.getElementById('view-username').textContent = user.username ? `@${user.username}` : '';
+    document.getElementById('view-email').textContent    = user.emailVisibility ? user.email : '';
+    document.getElementById('view-since').textContent    = `Member since ${fmtDate(user.created)}`;
+    document.getElementById('view-badges').innerHTML     = badgesHtml(user);
+    if (user.avatar) {
+      const avatarUrl = pb.files.getUrl(user, user.avatar, { thumb: '200x200' });
+      document.getElementById('view-avatar').innerHTML = `<img src="${avatarUrl}" alt="avatar" />`;
+    }
+  } catch {
+    document.getElementById('view-name').textContent = 'Profile not found or not public.';
+  }
+}
+
+// ── helpers ───────────────────────────────────────────────────────────────────
+function fmtDate(iso) {
+  if (!iso) return '—';
+  return new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'long' });
+}
+
+function badgesHtml(user) {
+  const v = user.verified
+    ? '<span class="badge verified">✓ Verified</span>'
+    : '<span class="badge unverified">Unverified</span>';
+  return v;
+}
+
+function friendlyErr(e) {
+  const msg = e?.message || String(e);
+  if (msg.includes('Failed to fetch') || msg.includes('NetworkError')) return 'Cannot reach the server.';
+  if (msg.includes('403') || msg.toLowerCase().includes('forbidden')) return 'Permission denied.';
+  if (msg.includes('404')) return 'Not found.';
+  if (msg.includes('400')) return e?.data?.data ? Object.values(e.data.data).map(v => v.message).join(' ') : 'Invalid data.';
+  if (msg.includes('401')) return 'Session expired — please sign in again.';
+  return msg;
+}
+</script>
+</body>
+</html>
